@@ -1,0 +1,116 @@
+package net.bichal.mods.stasis.gpu;
+
+import com.mojang.blaze3d.platform.GlStateManager;
+import net.bichal.mods.stasis.memory.NativeBufferPool;
+
+import java.nio.ByteBuffer;
+
+import static org.lwjgl.opengl.GL15.GL_ARRAY_BUFFER;
+import static org.lwjgl.opengl.GL15.GL_DYNAMIC_DRAW;
+import static org.lwjgl.opengl.GL15.GL_STATIC_DRAW;
+import static org.lwjgl.opengl.GL20.GL_FLOAT;
+import static org.lwjgl.opengl.GL20.GL_UNSIGNED_BYTE;
+import static org.lwjgl.opengl.GL30.GL_TRIANGLES;
+
+/**
+ * A persistent batch of quads sharing one texture/atlas: one VAO, one VBO, one
+ * draw call. Widgets do not own GL objects themselves — they reserve a fixed
+ * {@code [firstVertex, firstVertex + quadCount * 6)} range inside a shared
+ * QuadMesh and only rewrite that range's bytes when their own content goes
+ * dirty, via {@link #updateQuads(int, ByteBuffer)}.
+ *
+ * <p>Allocation strategy: {@code DYNAMIC_DRAW} because Stasis meshes are "mostly
+ * static, occasionally patched" rather than truly immutable — matches the spec's
+ * "clean elements reduce to minimal binding + batch draw calls" while still
+ * allowing the sub-range patches dirty-flag invalidation relies on. A mesh whose
+ * owner guarantees it is write-once (e.g. a baked static background panel) may
+ * pass {@link #STATIC} instead.
+ */
+public final class QuadMesh implements AutoCloseable {
+
+    public static final int DYNAMIC = GL_DYNAMIC_DRAW;
+    public static final int STATIC = GL_STATIC_DRAW;
+
+    private final GpuBuffer vbo;
+    private final int vao;
+    private final int usage;
+    private int vertexCapacity;
+    private int vertexCount;
+
+    public QuadMesh(int usage) {
+        this.usage = usage;
+        this.vbo = new GpuBuffer(GL_ARRAY_BUFFER, usage);
+        this.vao = GlStateManager._glGenVertexArrays();
+        bindLayout();
+    }
+
+    private void bindLayout() {
+        GlStateManager._glBindVertexArray(vao);
+        vbo.bind();
+        int stride = VertexFormat.STRIDE_BYTES;
+        GlStateManager._enableVertexAttribArray(0);
+        GlStateManager._vertexAttribPointer(0, 2, GL_FLOAT, false, stride, VertexFormat.POSITION_OFFSET);
+        GlStateManager._enableVertexAttribArray(1);
+        GlStateManager._vertexAttribPointer(1, 2, GL_FLOAT, false, stride, VertexFormat.UV_OFFSET);
+        GlStateManager._enableVertexAttribArray(2);
+        GlStateManager._vertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, true, stride, VertexFormat.COLOR_OFFSET);
+        GlStateManager._enableVertexAttribArray(3);
+        GlStateManager._vertexAttribPointer(3, 1, GL_FLOAT, false, stride, VertexFormat.LAYER_OFFSET);
+        GlStateManager._glBindVertexArray(0);
+    }
+
+    /**
+     * Grows the mesh to hold at least {@code quadCount} quads, in-place where
+     * possible. Growing re-allocates the VBO (see {@link GpuBuffer#ensureCapacity}),
+     * which invalidates all previously written vertex data — callers that grow a
+     * mesh with existing live content must re-stamp every reserved range
+     * afterward. Shrinking never happens automatically; callers compact meshes
+     * explicitly during idle frames if fragmentation becomes an issue.
+     */
+    public boolean ensureQuadCapacity(int quadCount) {
+        int neededVertices = quadCount * VertexFormat.VERTICES_PER_QUAD;
+        boolean grew = vbo.ensureCapacity(neededVertices * VertexFormat.STRIDE_BYTES);
+        if (grew) {
+            vertexCapacity = vbo.capacityBytes() / VertexFormat.STRIDE_BYTES;
+        }
+        return grew;
+    }
+
+    /**
+     * Writes {@code vertexData} (already laid out per {@link VertexFormat}) at
+     * vertex offset {@code firstVertex}. Only the touched byte range is
+     * uploaded — this is the operation dirty-flag invalidation calls once per
+     * dirty widget per frame, never for clean siblings.
+     */
+    public void updateQuads(int firstVertex, ByteBuffer vertexData) {
+        int byteOffset = firstVertex * VertexFormat.STRIDE_BYTES;
+        vbo.uploadSubData(byteOffset, vertexData);
+        vertexCount = Math.max(vertexCount, firstVertex + vertexData.remaining() / VertexFormat.STRIDE_BYTES);
+    }
+
+    /** Binds VAO and issues one {@code glDrawArrays} for every live vertex. Zero-cost for an unchanged mesh. */
+    public void draw() {
+        if (vertexCount == 0) {
+            return;
+        }
+        GlStateManager._glBindVertexArray(vao);
+        GlStateManager._drawArrays(GL_TRIANGLES, 0, vertexCount);
+    }
+
+    /** Acquires a pooled, direct staging buffer sized for {@code quadCount} quads, ready to write into. */
+    public static ByteBuffer stagingBuffer(int quadCount) {
+        return NativeBufferPool.INSTANCE.acquire(quadCount * VertexFormat.VERTICES_PER_QUAD * VertexFormat.STRIDE_BYTES);
+    }
+
+    public int vertexCapacity() {
+        return vertexCapacity;
+    }
+
+    @Override
+    public void close() {
+        vbo.close();
+        if (vao != 0) {
+            GlStateManager._glDeleteVertexArrays(vao);
+        }
+    }
+}

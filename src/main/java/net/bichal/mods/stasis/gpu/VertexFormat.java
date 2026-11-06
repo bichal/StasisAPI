@@ -1,0 +1,31 @@
+package net.bichal.mods.stasis.gpu;
+
+/**
+ * Stasis's single, fixed quad-vertex layout: position, texcoord, packed RGBA color
+ * and an atlas-layer index (for texture-array batching, see {@link QuadMesh}).
+ *
+ * <pre>
+ * offset 0  float x, y        (8 bytes)
+ * offset 8  float u, v        (8 bytes)
+ * offset 16 int   rgba        (4 bytes, 0xAABBGGRR packed)
+ * offset 20 float atlasLayer  (4 bytes)
+ * </pre>
+ *
+ * Every Stasis widget writes this exact layout; there is deliberately only one
+ * vertex format in the whole framework so a single {@link QuadMesh} can batch
+ * geometry from unrelated widgets without a format switch.
+ */
+public final class VertexFormat {
+
+    public static final int POSITION_OFFSET = 0;
+    public static final int UV_OFFSET = 8;
+    public static final int COLOR_OFFSET = 16;
+    public static final int LAYER_OFFSET = 20;
+    public static final int STRIDE_BYTES = 24;
+
+    /** Vertices per quad (two triangles, no index buffer, for a single draw call per mesh). */
+    public static final int VERTICES_PER_QUAD = 6;
+
+    private VertexFormat() {
+    }
+}
