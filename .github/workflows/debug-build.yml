@@ -17,15 +17,14 @@ jobs:
         with:
           repository: bichal/BichalBuildLogic
           path: bichal-build-logic
-      - uses: actions/setup-java@v5
+      - uses: ./bichal-build-logic/.github/actions/gradle-env
         with:
-          distribution: temurin
-          java-version: '21'
+          cache-key: debug-stasis
       - name: Build (capture log)
         continue-on-error: true
         run: |
           chmod +x gradlew
-          ./gradlew buildAndCollect --stacktrace --no-watch-fs 2>&1 | tee /tmp/build.log
+          ./gradlew buildAndCollect $GRADLE_JDKS --stacktrace --no-watch-fs 2>&1 | tee /tmp/build.log
       - name: Commit log to ci-debug-log branch
         run: |
           git config user.name "bichal"
