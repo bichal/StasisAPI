@@ -1,0 +1,37 @@
+name: Debug build log
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mod
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: mod
+      - uses: actions/checkout@v5
+        with:
+          repository: bichal/BichalBuildLogic
+          path: bichal-build-logic
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build (capture log)
+        continue-on-error: true
+        run: |
+          chmod +x gradlew
+          ./gradlew buildAndCollect --stacktrace --no-watch-fs 2>&1 | tee /tmp/build.log
+      - name: Commit log to ci-debug-log branch
+        run: |
+          git config user.name "bichal"
+          git config user.email "116367817+bichal@users.noreply.github.com"
+          git fetch origin ci-debug-log 2>/dev/null && git checkout ci-debug-log || git checkout -b ci-debug-log
+          cp /tmp/build.log ci-debug-log.txt
+          git add ci-debug-log.txt
+          git commit -m "CI debug log" --allow-empty
+          git push origin ci-debug-log --force
