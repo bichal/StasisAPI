@@ -1,6 +1,7 @@
 package net.bichal.mods.stasis.gpu;
 
 import com.mojang.blaze3d.platform.GlStateManager;
+import org.lwjgl.opengl.GL15;
 
 import java.nio.ByteBuffer;
 
@@ -61,10 +62,18 @@ public final class GpuBuffer implements AutoCloseable {
         return true;
     }
 
-    /** Uploads {@code data} (from its position to its limit) at byte {@code offset}. Does not resize. */
+    /**
+     * Uploads {@code data} (from its position to its limit) at byte {@code offset}. Does not resize.
+     *
+     * <p>Raw LWJGL call, not {@code GlStateManager} -- confirmed via a real
+     * build (see the {@code ci-debug-log} branch's GlStateManager dump) that
+     * this NeoForge/MC version's blaze3d does not wrap {@code glBufferSubData}
+     * at all. Safe to call raw here: it doesn't touch cached binding/toggle
+     * state, only uploads bytes to whatever is already bound by {@link #bind()}.
+     */
     public void uploadSubData(int offset, ByteBuffer data) {
         bind();
-        GlStateManager._glBufferSubData(target, offset, data);
+        GL15.glBufferSubData(target, offset, data);
     }
 
     @Override

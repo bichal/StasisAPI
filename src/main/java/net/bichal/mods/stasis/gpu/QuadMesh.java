@@ -8,9 +8,10 @@ import java.nio.ByteBuffer;
 import static org.lwjgl.opengl.GL15.GL_ARRAY_BUFFER;
 import static org.lwjgl.opengl.GL15.GL_DYNAMIC_DRAW;
 import static org.lwjgl.opengl.GL15.GL_STATIC_DRAW;
+import static org.lwjgl.opengl.GL11.GL_TRIANGLES;
+import static org.lwjgl.opengl.GL11.glDrawArrays;
 import static org.lwjgl.opengl.GL20.GL_FLOAT;
 import static org.lwjgl.opengl.GL20.GL_UNSIGNED_BYTE;
-import static org.lwjgl.opengl.GL30.GL_TRIANGLES;
 
 /**
  * A persistent batch of quads sharing one texture/atlas: one VAO, one VBO, one
@@ -88,13 +89,23 @@ public final class QuadMesh implements AutoCloseable {
         vertexCount = Math.max(vertexCount, firstVertex + vertexData.remaining() / VertexFormat.STRIDE_BYTES);
     }
 
-    /** Binds VAO and issues one {@code glDrawArrays} for every live vertex. Zero-cost for an unchanged mesh. */
+    /**
+     * Binds VAO and issues one {@code glDrawArrays} for every live vertex.
+     * Zero-cost for an unchanged mesh.
+     *
+     * <p>Raw LWJGL call, not {@code GlStateManager} -- confirmed via a real
+     * build that this version's blaze3d only wraps {@code _drawElements},
+     * not {@code _drawArrays}. Stasis draws unindexed triangle pairs (see
+     * {@link VertexFormat#VERTICES_PER_QUAD}), so {@code glDrawArrays} is
+     * called directly rather than adding an index buffer purely to match
+     * GlStateManager's wrapped surface.
+     */
     public void draw() {
         if (vertexCount == 0) {
             return;
         }
         GlStateManager._glBindVertexArray(vao);
-        GlStateManager._drawArrays(GL_TRIANGLES, 0, vertexCount);
+        glDrawArrays(GL_TRIANGLES, 0, vertexCount);
     }
 
     /** Acquires a pooled, direct staging buffer sized for {@code quadCount} quads, ready to write into. */
