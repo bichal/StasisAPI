@@ -11,7 +11,6 @@ package net.bichal.mods.stasis.text;
  * contract and the zero-allocation baking loop that calls it
  * ({@link StasisText}).
  */
-@FunctionalInterface
 public interface GlyphBaker {
     /**
      * @param codePoint the character to bake.
