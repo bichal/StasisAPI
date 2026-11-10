@@ -74,24 +74,18 @@ public final class StasisText extends StasisWidget {
     }
 
     private void writeQuad(ByteBuffer out, GlyphQuad g) {
-        putVertex(out, g.x0(), g.y0(), g.u0(), g.v0(), colorRgba, g.atlasLayer());
-        putVertex(out, g.x1(), g.y0(), g.u1(), g.v0(), colorRgba, g.atlasLayer());
-        putVertex(out, g.x0(), g.y1(), g.u0(), g.v1(), colorRgba, g.atlasLayer());
-        putVertex(out, g.x1(), g.y0(), g.u1(), g.v0(), colorRgba, g.atlasLayer());
-        putVertex(out, g.x1(), g.y1(), g.u1(), g.v1(), colorRgba, g.atlasLayer());
-        putVertex(out, g.x0(), g.y1(), g.u0(), g.v1(), colorRgba, g.atlasLayer());
+        float layer = g.atlasLayer();
+        VertexFormat.writeVertex(out, g.x0(), g.y0(), g.u0(), g.v0(), colorRgba, layer);
+        VertexFormat.writeVertex(out, g.x1(), g.y0(), g.u1(), g.v0(), colorRgba, layer);
+        VertexFormat.writeVertex(out, g.x0(), g.y1(), g.u0(), g.v1(), colorRgba, layer);
+        VertexFormat.writeVertex(out, g.x1(), g.y0(), g.u1(), g.v0(), colorRgba, layer);
+        VertexFormat.writeVertex(out, g.x1(), g.y1(), g.u1(), g.v1(), colorRgba, layer);
+        VertexFormat.writeVertex(out, g.x0(), g.y1(), g.u0(), g.v1(), colorRgba, layer);
     }
 
     private void writeDegenerate(ByteBuffer out) {
         for (int v = 0; v < VertexFormat.VERTICES_PER_QUAD; v++) {
-            putVertex(out, 0, 0, 0, 0, 0, 0);
+            VertexFormat.writeDegenerateVertex(out);
         }
-    }
-
-    private void putVertex(ByteBuffer out, float px, float py, float u, float v, int rgba, int layer) {
-        out.putFloat(px).putFloat(py);
-        out.putFloat(u).putFloat(v);
-        out.putInt(rgba);
-        out.putFloat(layer);
     }
 }

@@ -1,5 +1,7 @@
 package net.bichal.mods.stasis.gpu;
 
+import java.nio.ByteBuffer;
+
 /**
  * Stasis's single, fixed quad-vertex layout: position, texcoord, packed RGBA color
  * and an atlas-layer index (for texture-array batching, see {@link QuadMesh}).
@@ -27,5 +29,24 @@ public final class VertexFormat {
     public static final int VERTICES_PER_QUAD = 6;
 
     private VertexFormat() {
+    }
+
+    /**
+     * Writes one vertex ({@code STRIDE_BYTES} bytes: position, uv, packed
+     * color, atlas layer) at the buffer's current position, advancing it.
+     * The one place this layout is actually serialized -- every widget that
+     * writes quads, in Stasis API or any host mod, should call this rather
+     * than repeating the put-call sequence.
+     */
+    public static void writeVertex(ByteBuffer out, float x, float y, float u, float v, int rgba, float atlasLayer) {
+        out.putFloat(x).putFloat(y);
+        out.putFloat(u).putFloat(v);
+        out.putInt(rgba);
+        out.putFloat(atlasLayer);
+    }
+
+    /** Writes one degenerate (all-zero) vertex -- a reserved-but-unused quad slot. */
+    public static void writeDegenerateVertex(ByteBuffer out) {
+        writeVertex(out, 0, 0, 0, 0, 0, 0);
     }
 }
