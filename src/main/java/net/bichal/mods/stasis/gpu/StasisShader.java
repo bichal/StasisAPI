@@ -9,18 +9,6 @@ import static org.lwjgl.opengl.GL20.GL_COMPILE_STATUS;
 import static org.lwjgl.opengl.GL20.GL_FRAGMENT_SHADER;
 import static org.lwjgl.opengl.GL20.GL_LINK_STATUS;
 import static org.lwjgl.opengl.GL20.GL_VERTEX_SHADER;
-import static org.lwjgl.opengl.GL20.glAttachShader;
-import static org.lwjgl.opengl.GL20.glCompileShader;
-import static org.lwjgl.opengl.GL20.glCreateProgram;
-import static org.lwjgl.opengl.GL20.glCreateShader;
-import static org.lwjgl.opengl.GL20.glDeleteProgram;
-import static org.lwjgl.opengl.GL20.glDeleteShader;
-import static org.lwjgl.opengl.GL20.glGetProgramInfoLog;
-import static org.lwjgl.opengl.GL20.glGetProgrami;
-import static org.lwjgl.opengl.GL20.glGetShaderInfoLog;
-import static org.lwjgl.opengl.GL20.glGetShaderi;
-import static org.lwjgl.opengl.GL20.glLinkProgram;
-import static org.lwjgl.opengl.GL20.glShaderSource;
 
 /**
  * The one GLSL program every Stasis mesh draws with: Position/UV/Color in,
@@ -30,13 +18,14 @@ import static org.lwjgl.opengl.GL20.glShaderSource;
  * program instead of adapting to vanilla's {@code ShaderInstance} JSON
  * wrapper.
  *
- * <p>Built from raw LWJGL GL20 shader-object calls plus {@code GlStateManager}
- * where it wraps the same operation (confirmed against a real build's
- * GlStateManager dump: {@code _glUseProgram}, {@code _glGetUniformLocation},
- * {@code _glUniformMatrix4}, {@code _glUniform1i}, {@code _glBindAttribLocation}
- * all exist there). One instance is owned by {@link StasisRenderer} and reused
- * across every mesh in a frame -- binding it once per frame, not per mesh, is
- * itself part of the "minimal binding operations" the renderer aims for.
+ * <p>Every call here is {@code GlStateManager}, not raw LWJGL -- confirmed
+ * against a real build's GlStateManager dump that this version wraps the
+ * entire shader/program surface (including {@code glShaderSource}, which
+ * takes a {@code List<String>}, not LWJGL's raw {@code CharSequence}/
+ * {@code ByteBuffer} overloads -- a real compile error caught that mismatch).
+ * One instance is owned by {@link StasisRenderer} and reused across every
+ * mesh in a frame -- binding it once per frame, not per mesh, is itself part
+ * of the "minimal binding operations" the renderer aims for.
  */
 public final class StasisShader implements AutoCloseable {
 
@@ -73,18 +62,18 @@ public final class StasisShader implements AutoCloseable {
     public StasisShader() {
         int vertex = compile(GL_VERTEX_SHADER, VERTEX_SRC);
         int fragment = compile(GL_FRAGMENT_SHADER, FRAGMENT_SRC);
-        program = glCreateProgram();
-        glAttachShader(program, vertex);
-        glAttachShader(program, fragment);
+        program = GlStateManager.glCreateProgram();
+        GlStateManager.glAttachShader(program, vertex);
+        GlStateManager.glAttachShader(program, fragment);
         GlStateManager._glBindAttribLocation(program, 0, "Position");
         GlStateManager._glBindAttribLocation(program, 1, "UV");
         GlStateManager._glBindAttribLocation(program, 2, "Color");
-        glLinkProgram(program);
-        if (glGetProgrami(program, GL_LINK_STATUS) == 0) {
-            throw new IllegalStateException("Stasis shader link failed: " + glGetProgramInfoLog(program, 8192));
+        GlStateManager.glLinkProgram(program);
+        if (GlStateManager.glGetProgrami(program, GL_LINK_STATUS) == 0) {
+            throw new IllegalStateException("Stasis shader link failed: " + GlStateManager.glGetProgramInfoLog(program, 8192));
         }
-        glDeleteShader(vertex);
-        glDeleteShader(fragment);
+        GlStateManager.glDeleteShader(vertex);
+        GlStateManager.glDeleteShader(fragment);
         projMatLocation = GlStateManager._glGetUniformLocation(program, "ProjMat");
         use();
         int samplerLocation = GlStateManager._glGetUniformLocation(program, "Sampler0");
@@ -92,11 +81,11 @@ public final class StasisShader implements AutoCloseable {
     }
 
     private static int compile(int type, String source) {
-        int shader = glCreateShader(type);
-        glShaderSource(shader, List.of(source));
-        glCompileShader(shader);
-        if (glGetShaderi(shader, GL_COMPILE_STATUS) == 0) {
-            throw new IllegalStateException("Stasis shader compile failed: " + glGetShaderInfoLog(shader, 8192));
+        int shader = GlStateManager.glCreateShader(type);
+        GlStateManager.glShaderSource(shader, List.of(source));
+        GlStateManager.glCompileShader(shader);
+        if (GlStateManager.glGetShaderi(shader, GL_COMPILE_STATUS) == 0) {
+            throw new IllegalStateException("Stasis shader compile failed: " + GlStateManager.glGetShaderInfoLog(shader, 8192));
         }
         return shader;
     }
@@ -124,6 +113,6 @@ public final class StasisShader implements AutoCloseable {
 
     @Override
     public void close() {
-        glDeleteProgram(program);
+        GlStateManager.glDeleteProgram(program);
     }
 }
