@@ -5,6 +5,7 @@ import net.bichal.mods.stasis.gpu.VertexFormat;
 import net.bichal.mods.stasis.tree.StasisWidget;
 
 import java.nio.ByteBuffer;
+import java.util.List;
 import java.util.function.Supplier;
 
 /**
@@ -20,8 +21,6 @@ public final class StasisText extends StasisWidget {
     private final GlyphBaker baker;
     private final Supplier<String> content;
     private String cached = "";
-    private boolean italic;
-    private boolean bold;
     private int colorRgba = 0xFFFFFFFF;
 
     public StasisText(QuadMesh mesh, int firstVertex, int maxChars, GlyphBaker baker, Supplier<String> content) {
@@ -39,48 +38,35 @@ public final class StasisText extends StasisWidget {
         }
     }
 
-    public void setStyle(boolean italic, boolean bold, int colorRgba) {
-        if (italic == this.italic && bold == this.bold && colorRgba == this.colorRgba) {
+    public void setColor(int colorRgba) {
+        if (colorRgba == this.colorRgba) {
             return;
         }
-        this.italic = italic;
-        this.bold = bold;
         this.colorRgba = colorRgba;
         markDirty(net.bichal.mods.stasis.tree.DirtyFlag.CONTENT);
     }
 
     @Override
     protected void writeQuads(ByteBuffer staging) {
-        float penX = x();
-        float penY = y();
+        List<GlyphQuad> quads = baker.bakeString(cached, x(), y(), colorRgba);
         int written = 0;
         int max = quadCapacity;
-        for (int i = 0; i < cached.length() && written < max; i++) {
-            int codePoint = cached.codePointAt(i);
-            GlyphQuad glyph = baker.bake(codePoint, penX, penY, italic, bold, colorRgba);
-            if (glyph != null) {
-                writeQuad(staging, glyph);
-                written++;
-                penX += glyph.advance();
-            } else {
-                penX += baker.advanceOf(codePoint, bold);
-            }
+        for (int i = 0; i < quads.size() && written < max; i++) {
+            writeQuad(staging, quads.get(i));
+            written++;
         }
-        // Degenerate (zero-area) fill for any reserved-but-unused quad slots so
-        // the mesh's vertex range stays fully defined after a shorter string.
         for (; written < max; written++) {
             writeDegenerate(staging);
         }
     }
 
     private void writeQuad(ByteBuffer out, GlyphQuad g) {
-        float layer = g.atlasLayer();
-        VertexFormat.writeVertex(out, g.x0(), g.y0(), g.u0(), g.v0(), colorRgba, layer);
-        VertexFormat.writeVertex(out, g.x1(), g.y0(), g.u1(), g.v0(), colorRgba, layer);
-        VertexFormat.writeVertex(out, g.x0(), g.y1(), g.u0(), g.v1(), colorRgba, layer);
-        VertexFormat.writeVertex(out, g.x1(), g.y0(), g.u1(), g.v0(), colorRgba, layer);
-        VertexFormat.writeVertex(out, g.x1(), g.y1(), g.u1(), g.v1(), colorRgba, layer);
-        VertexFormat.writeVertex(out, g.x0(), g.y1(), g.u0(), g.v1(), colorRgba, layer);
+        VertexFormat.writeVertex(out, g.x0(), g.y0(), g.u0(), g.v0(), colorRgba);
+        VertexFormat.writeVertex(out, g.x1(), g.y0(), g.u1(), g.v0(), colorRgba);
+        VertexFormat.writeVertex(out, g.x0(), g.y1(), g.u0(), g.v1(), colorRgba);
+        VertexFormat.writeVertex(out, g.x1(), g.y0(), g.u1(), g.v0(), colorRgba);
+        VertexFormat.writeVertex(out, g.x1(), g.y1(), g.u1(), g.v1(), colorRgba);
+        VertexFormat.writeVertex(out, g.x0(), g.y1(), g.u0(), g.v1(), colorRgba);
     }
 
     private void writeDegenerate(ByteBuffer out) {

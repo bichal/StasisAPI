@@ -1,6 +1,8 @@
 package net.bichal.mods.stasis.render;
 
+import com.mojang.blaze3d.platform.GlStateManager;
 import net.bichal.mods.stasis.gpu.QuadMesh;
+import net.bichal.mods.stasis.gpu.StasisShader;
 import net.bichal.mods.stasis.tree.StasisNode;
 
 import java.util.ArrayList;
@@ -8,6 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
+
+import static org.lwjgl.opengl.GL11.GL_ONE_MINUS_SRC_ALPHA;
+import static org.lwjgl.opengl.GL11.GL_SRC_ALPHA;
 
 /**
  * Walks a Stasis tree once per frame, rebaking only dirty nodes, then issues one
@@ -26,6 +31,7 @@ public final class StasisRenderer {
     private final List<StasisNode> roots = new ArrayList<>();
     private final Map<String, QuadMesh> meshes;
     private final Function<String, QuadMesh> meshLookup;
+    private StasisShader shader;
 
     public StasisRenderer(Map<String, QuadMesh> meshes) {
         this.meshes = meshes;
@@ -57,14 +63,26 @@ public final class StasisRenderer {
     }
 
     /**
-     * Call once per render frame. Rebakes every dirty node reachable from a
-     * root (skipping clean subtrees entirely — see {@link StasisNode}'s
-     * propagation contract) then draws every mesh that has live content.
+     * Call once per render frame, with the screen size the HUD/screen is
+     * being drawn at (used for {@code ProjMat}; cheap to pass every frame,
+     * no caching needed on this side -- the real cost this method saves is
+     * per-widget rebakes and draw calls, not one matrix upload). Rebakes
+     * every dirty node reachable from a root (skipping clean subtrees
+     * entirely — see {@link StasisNode}'s propagation contract), binds the
+     * one shared {@link StasisShader} and standard alpha blending once, then
+     * draws every mesh that has live content.
      */
-    public void renderFrame() {
+    public void renderFrame(float screenWidth, float screenHeight) {
         for (StasisNode root : roots) {
             rebakeSubtree(root);
         }
+        if (shader == null) {
+            shader = new StasisShader();
+        }
+        shader.use();
+        shader.setOrtho(screenWidth, screenHeight);
+        GlStateManager._enableBlend();
+        GlStateManager._blendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         for (QuadMesh mesh : meshes.values()) {
             mesh.draw();
         }
@@ -98,6 +116,10 @@ public final class StasisRenderer {
             mesh.close();
         }
         meshRecreator.accept(meshes);
+        if (shader != null) {
+            shader.close();
+            shader = null; // recreated lazily on the next renderFrame()
+        }
         for (StasisNode root : roots) {
             root.markDirty(net.bichal.mods.stasis.tree.DirtyFlag.LAYOUT);
         }
