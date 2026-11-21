@@ -24,7 +24,7 @@ jobs:
         continue-on-error: true
         run: |
           chmod +x gradlew
-          ./gradlew buildAndCollect $GRADLE_JDKS --stacktrace --no-watch-fs 2>&1 | tee /tmp/build.log
+          ./gradlew buildAndCollect test $GRADLE_JDKS --stacktrace --no-watch-fs 2>&1 | tee /tmp/build.log
       - name: Dump real GlStateManager method signatures
         if: always()
         continue-on-error: true
