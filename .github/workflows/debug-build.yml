@@ -25,6 +25,13 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew buildAndCollect test $GRADLE_JDKS --stacktrace --no-watch-fs 2>&1 | tee /tmp/build.log
+      - uses: actions/upload-artifact@v5
+        if: always()
+        continue-on-error: true
+        with:
+          name: stasis-jars
+          path: build/libs/
+          if-no-files-found: warn
       - name: Dump real GlStateManager method signatures
         if: always()
         continue-on-error: true
