@@ -93,6 +93,7 @@ public final class Recording implements AutoCloseable {
             }
         } finally {
             active = false;
+            recorder.end();
             BufferUploader.reset();
             // Looking up what a render type draws with turned it off.
             RenderSystem.enableDepthTest();

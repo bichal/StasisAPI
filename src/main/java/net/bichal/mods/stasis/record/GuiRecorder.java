@@ -64,6 +64,11 @@ final class GuiRecorder extends GuiGraphics {
         pose().setIdentity();
     }
 
+    /** Lets go of what it recorded into. */
+    void end() {
+        live = null;
+    }
+
     /** Where every other {@code renderItem} and {@code renderFakeItem} ends. */
     @Override
     public void renderItem(@Nullable LivingEntity entity, @Nullable Level level, ItemStack stack, int x, int y, int seed, int guiOffset) {
@@ -86,7 +91,7 @@ final class GuiRecorder extends GuiGraphics {
             refuse("it draws an item in the hands of " + entity);
             return;
         }
-        live.add(new LiveItem(out.cut(), new Matrix4f(pose().last().pose()), stack, x, y, seed, guiOffset, entity == null));
+        live.add(new LiveItem(out.cut(), new Matrix4f(pose().last().pose()), RenderSystem.getShaderColor().clone(), stack, x, y, seed, guiOffset, entity == null));
     }
 
     /** Says that what is being drawn cannot be replayed. Only the first reason counts. */
@@ -335,6 +340,9 @@ final class GuiRecorder extends GuiGraphics {
 
         @Override
         public VertexConsumer setNormal(float x, float y, float z) {
+            if (kind < 0) {
+                return this;
+            }
             // Only items have normals. This is minecraft_mix_light, with the normal rounded as in a vertex buffer.
             Vector3f normal = recorder.corner.set(rounded(x), rounded(y), rounded(z));
             float light = Math.max(0, RenderSystem.shaderLightDirections[0].dot(normal))

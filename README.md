@@ -10,12 +10,13 @@ is built on it.
 
 | Feature | What it does |
 |---|---|
-| **Draw with `GuiGraphics`** | Sprites, blits, fills, gradients and text, with any font, style or pose, are taken down as quads. No vertex formats, texture bindings or buffer offsets to learn |
-| **One draw call** | A widget goes out in a single call, with up to eight textures in it. Vanilla makes one per sprite and per piece of text |
+| **Draw with `GuiGraphics`** | Sprites, blits, fills, gradients, text and items, with any font, style or pose, are taken down as quads. No vertex formats, texture bindings or buffer offsets to learn |
+| **One draw call** | A widget goes out in a single call, with up to eight textures in it. Vanilla makes one per sprite, item and piece of text |
 | **Triggers** | `Invalidator.ofInt`, `ofFloat` and `of` look at a value once per tick, and the widget is only drawn anew if it is another |
 | **Trees** | `StasisGroup` places widgets. A change in one leaves the others as they are |
 | **Looks the same** | Same pose, depth, blending, tint and light as vanilla's own drawing |
-| **Never in the way** | What cannot be repeated is drawn every frame instead: items, entities, scissors, or anything at all under a resource pack with its own GUI shaders |
+| **Items that glint** | Enchanted ones, chests, shields and others that code of their own draws stay live, in their place among what is repeated |
+| **Never in the way** | What cannot be repeated is drawn every frame instead: entities, scissors, or anything at all under a resource pack with its own GUI shaders |
 
 ## 📋 Requirements
 
