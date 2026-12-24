@@ -10,8 +10,8 @@ group = "net.bichal.mods"
 package = "net.bichal.mods.stasis"
 version = "0.1.0"
 authors = "Bichal"
-description = "Zero-allocation retained-mode UI framework: dirty-flag invalidation and persistent native VBO/VAO geometry."
-side = "BOTH"
+description = "Library for HUDs that are drawn once and repeated from video memory until something in them changes. Client-side only."
+side = "CLIENT"
 issues = "https://github.com/bichal/StasisAPI/issues"
 banner = ""
 
@@ -19,8 +19,10 @@ banner = ""
 # description on GitHub, Modrinth and CurseForge. Add modrinth_id /
 # curseforge_id once the projects exist; until then releases go to GitHub only.
 [publish]
+# RetainUI resolves net.bichal.mods:stasis-<minecraft> from there.
+maven_pages = true
 client_side = "required"
-server_side = "required"
+server_side = "unsupported"
 
 [stonecutter]
 versions = ["1.21.1"]
