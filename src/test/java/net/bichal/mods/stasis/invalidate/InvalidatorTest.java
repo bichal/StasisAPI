@@ -1,7 +1,7 @@
 package net.bichal.mods.stasis.invalidate;
 
 import net.bichal.mods.stasis.tree.DirtyFlag;
-import net.bichal.mods.stasis.tree.StasisNode;
+import net.bichal.mods.stasis.tree.TestLeaf;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -10,83 +10,68 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class InvalidatorTest {
 
-    static final class TestLeaf extends StasisNode {
-        @Override
-        public void rebake() {
-            dirty = DirtyFlag.NONE;
-        }
+    private final TestLeaf leaf = TestLeaf.clean();
+
+    /** Whether polling marks the leaf, which is clean before and after. */
+    private boolean marks(Invalidator trigger) {
+        trigger.poll(leaf);
+        boolean marked = leaf.isDirty();
+        leaf.bake();
+        return marked;
     }
 
     @Test
-    void ofIntDoesNotTriggerWhenValueIsUnchanged() {
-        int[] value = {5};
-        Invalidator<Integer> invalidator = Invalidator.ofInt(() -> value[0], DirtyFlag.CONTENT);
-        TestLeaf leaf = new TestLeaf();
-        leaf.rebake(); // clean
-
-        invalidator.poll(leaf); // same value as at construction time
-
-        assertFalse(leaf.isDirty());
+    void nothingIsReadBeforeTheFirstPollWhichMarks() {
+        int[] reads = {0};
+        Invalidator trigger = Invalidator.ofInt(() -> {
+            reads[0]++;
+            return 0;
+        }, DirtyFlag.CONTENT);
+        assertEquals(0, reads[0]);
+        assertTrue(marks(trigger), "even when the value is the default of its type");
+        assertFalse(marks(trigger));
     }
 
     @Test
-    void ofIntTriggersExactlyOnceAfterAChange() {
+    void ofIntMarksOncePerChange() {
         int[] value = {5};
-        Invalidator<Integer> invalidator = Invalidator.ofInt(() -> value[0], DirtyFlag.CONTENT);
-        TestLeaf leaf = new TestLeaf();
-        leaf.rebake();
-
+        Invalidator trigger = Invalidator.ofInt(() -> value[0], DirtyFlag.CONTENT);
+        marks(trigger);
         value[0] = 6;
-        invalidator.poll(leaf);
-        assertTrue(leaf.isDirty());
-
-        leaf.rebake(); // clean again
-        invalidator.poll(leaf); // value hasn't changed since the last poll
-        assertFalse(leaf.isDirty(), "a second poll with no further change must not re-trigger");
+        assertTrue(marks(trigger));
+        assertFalse(marks(trigger));
     }
 
     @Test
-    void ofFloatRespectsEpsilon() {
+    void ofFloatMeasuresFromTheLastChangeThatCounted() {
         float[] value = {0.5f};
-        Invalidator<Float> invalidator = Invalidator.ofFloat(() -> value[0], 0.1f, DirtyFlag.CONTENT);
-        TestLeaf leaf = new TestLeaf();
-        leaf.rebake();
-
-        value[0] = 0.55f; // within epsilon
-        invalidator.poll(leaf);
-        assertFalse(leaf.isDirty(), "a change smaller than epsilon must not trigger");
-
-        value[0] = 0.7f; // now outside epsilon of the ORIGINAL 0.5
-        invalidator.poll(leaf);
-        assertTrue(leaf.isDirty());
+        Invalidator trigger = Invalidator.ofFloat(() -> value[0], 0.1f, DirtyFlag.CONTENT);
+        marks(trigger);
+        value[0] = 0.55f;
+        assertFalse(marks(trigger));
+        value[0] = 0.62f;
+        assertTrue(marks(trigger), "small steps add up");
+        value[0] = Float.NaN;
+        assertTrue(marks(trigger));
+        assertFalse(marks(trigger));
     }
 
     @Test
-    void genericOfUsesEqualsNotIdentity() {
+    void ofComparesWithEquals() {
         String[] value = {"idle"};
-        Invalidator<String> invalidator = Invalidator.of(() -> value[0], DirtyFlag.CONTENT);
-        TestLeaf leaf = new TestLeaf();
-        leaf.rebake();
-
-        value[0] = new String("idle"); // equals() true, but a different instance
-        invalidator.poll(leaf);
-        assertFalse(leaf.isDirty(), "equals()-equal values must not trigger even if not the same instance");
-
+        Invalidator trigger = Invalidator.of(() -> value[0], DirtyFlag.CONTENT);
+        marks(trigger);
+        value[0] = new String("idle");
+        assertFalse(marks(trigger));
         value[0] = "running";
-        invalidator.poll(leaf);
-        assertTrue(leaf.isDirty());
+        assertTrue(marks(trigger));
+        value[0] = null;
+        assertTrue(marks(trigger));
     }
 
     @Test
-    void pollUsesTheFlagPassedAtConstruction() {
-        int[] value = {0};
-        Invalidator<Integer> invalidator = Invalidator.ofInt(() -> value[0], DirtyFlag.LAYOUT);
-        TestLeaf leaf = new TestLeaf();
-        leaf.rebake();
-
-        value[0] = 1;
-        invalidator.poll(leaf);
-
+    void marksWithItsFlag() {
+        Invalidator.ofInt(() -> 1, DirtyFlag.LAYOUT).poll(leaf);
         assertEquals(DirtyFlag.LAYOUT, leaf.dirtyFlag());
     }
 }

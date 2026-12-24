@@ -1,45 +1,54 @@
 package net.bichal.mods.stasis.tree;
 
-import net.bichal.mods.stasis.gpu.QuadMesh;
-
-import java.nio.ByteBuffer;
+import net.bichal.mods.stasis.gpu.StasisShader;
+import net.bichal.mods.stasis.record.Recording;
+import net.minecraft.client.gui.GuiGraphics;
 
 /**
- * A leaf node that owns exactly one reserved quad range inside a shared
- * {@link QuadMesh}. Subclasses implement {@link #writeQuads(ByteBuffer)} to
- * stamp their own vertex bytes into a staging buffer; this base class handles
- * acquiring/releasing that staging buffer and the mesh sub-upload so every
- * widget's {@code rebake()} is the same four steps.
+ * A node that draws. It does so with vanilla's {@link GuiGraphics}, like any other GUI code, but only when it is
+ * dirty: every other frame repeats the result from video memory.
+ *
+ * <pre>{@code
+ * final class Coins extends StasisWidget {
+ *     Coins() {
+ *         bindTrigger(Invalidator.ofInt(Wallet::coins, DirtyFlag.CONTENT));
+ *     }
+ *
+ *     protected void bake(GuiGraphics graphics) {
+ *         graphics.blitSprite(COIN, (int) x(), (int) y(), 9, 9);
+ *         graphics.drawString(font, "x" + Wallet.coins(), (int) x() + 11, (int) y(), 0xFFFFFFFF);
+ *     }
+ * }
+ * }</pre>
  */
 public abstract class StasisWidget extends StasisNode {
 
-    protected final QuadMesh mesh;
-    protected final int firstVertex;
-    protected final int quadCapacity;
-
-    protected StasisWidget(QuadMesh mesh, int firstVertex, int quadCapacity) {
-        this.mesh = mesh;
-        this.firstVertex = firstVertex;
-        this.quadCapacity = quadCapacity;
-    }
+    private final Recording recording = new Recording(getClass().getName());
 
     /**
-     * Writes this widget's quads (<= {@link #quadCapacity} quads) into
-     * {@code staging}, per {@code net.bichal.mods.stasis.gpu.VertexFormat}.
-     * Called only when this widget is dirty. Must not allocate.
+     * Draws the widget at its {@link #x()} and {@link #y()}. Sprites, blits, fills, gradients and text can be baked.
+     * Items, entities and scissors cannot: a widget with them works, but it is drawn every frame.
      */
-    protected abstract void writeQuads(ByteBuffer staging);
+    protected abstract void bake(GuiGraphics graphics);
 
     @Override
-    public final void rebake() {
-        ByteBuffer staging = QuadMesh.stagingBuffer(quadCapacity);
-        try {
-            writeQuads(staging);
-            staging.flip();
-            mesh.updateQuads(firstVertex, staging);
-        } finally {
-            net.bichal.mods.stasis.memory.NativeBufferPool.INSTANCE.release(staging);
+    final void refresh() {
+        recording.record(this::bake);
+    }
+
+    @Override
+    final void draw(GuiGraphics graphics) {
+        if (recording.refused()) {
+            StasisShader.end();
+            bake(graphics);
+            StasisShader.begin(graphics);
+        } else {
+            recording.drawBetween(graphics);
         }
-        dirty = DirtyFlag.NONE;
+    }
+
+    @Override
+    public final void close() {
+        recording.close();
     }
 }

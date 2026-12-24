@@ -4,62 +4,49 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StasisNodeTest {
 
-    /** Minimal concrete leaf for testing the base class in isolation. */
-    static final class TestLeaf extends StasisNode {
-        int rebakeCount;
-
-        @Override
-        public void rebake() {
-            rebakeCount++;
-            dirty = DirtyFlag.NONE;
-        }
-    }
-
     @Test
-    void newNodeStartsDirtyUntilFirstBake() {
+    void newNodeIsDirtyUntilItsFirstUpdate() {
         TestLeaf leaf = new TestLeaf();
-        assertTrue(leaf.isDirty());
         assertEquals(DirtyFlag.LAYOUT, leaf.dirtyFlag());
-    }
-
-    @Test
-    void rebakeClearsOwnFlag() {
-        TestLeaf leaf = new TestLeaf();
-        leaf.rebake();
+        leaf.update();
         assertFalse(leaf.isDirty());
-        assertEquals(DirtyFlag.NONE, leaf.dirtyFlag());
+        leaf.update();
+        assertEquals(1, leaf.bakes, "a clean node is not baked again");
     }
 
     @Test
-    void markDirtyNeverDowngradesAnExistingFlag() {
-        TestLeaf leaf = new TestLeaf();
-        leaf.rebake(); // clean
+    void markDirtyNeverDowngrades() {
+        TestLeaf leaf = TestLeaf.clean();
         leaf.markDirty(DirtyFlag.LAYOUT);
-        leaf.markDirty(DirtyFlag.CONTENT); // weaker flag must not downgrade LAYOUT
+        leaf.markDirty(DirtyFlag.CONTENT);
         assertEquals(DirtyFlag.LAYOUT, leaf.dirtyFlag());
     }
 
     @Test
-    void setBoundsToIdenticalValuesDoesNotMarkDirty() {
-        TestLeaf leaf = new TestLeaf();
-        leaf.rebake(); // clean
-        leaf.setBounds(0, 0, 0, 0); // same as the (default) current bounds
+    void sameBoundsDoNotMarkDirty() {
+        TestLeaf leaf = TestLeaf.clean();
+        leaf.setBounds(0, 0, 0, 0);
         assertFalse(leaf.isDirty());
     }
 
     @Test
-    void setBoundsToNewValuesMarksLayoutDirty() {
-        TestLeaf leaf = new TestLeaf();
-        leaf.rebake(); // clean
+    void newBoundsMarkLayoutDirty() {
+        TestLeaf leaf = TestLeaf.clean();
         leaf.setBounds(10, 20, 30, 40);
         assertEquals(DirtyFlag.LAYOUT, leaf.dirtyFlag());
         assertEquals(10, leaf.x());
         assertEquals(20, leaf.y());
         assertEquals(30, leaf.width());
         assertEquals(40, leaf.height());
+    }
+
+    @Test
+    void worstFlagWins() {
+        assertEquals(DirtyFlag.LAYOUT, DirtyFlag.CONTENT.worseOf(DirtyFlag.LAYOUT));
+        assertEquals(DirtyFlag.LAYOUT, DirtyFlag.LAYOUT.worseOf(DirtyFlag.CONTENT));
+        assertEquals(DirtyFlag.CONTENT, DirtyFlag.NONE.worseOf(DirtyFlag.CONTENT));
     }
 }

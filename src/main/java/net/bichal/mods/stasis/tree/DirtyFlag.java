@@ -1,20 +1,15 @@
 package net.bichal.mods.stasis.tree;
 
-/**
- * What kind of invalidation a node needs, in ascending cost order. A parent
- * only needs to know the *worst* flag any dirty descendant is carrying — see
- * {@link StasisNode#markDirty(DirtyFlag)} — so flags form a total order rather
- * than an independent bitset.
- */
+/** How out of date a node is, from the cheapest to the dearest to put right. The order matters: the worst one wins. */
 public enum DirtyFlag {
-    /** Nothing to do. */
+    /** Up to date. */
     NONE,
-    /** Content changed (text, color, value) but bounds are unchanged — rewrite quads in place. */
+    /** It looks different, in the same place. */
     CONTENT,
-    /** Bounds changed (resize, reflow) — rewrite quads and re-evaluate this node's layout contribution. */
+    /** Its bounds changed, so what surrounds it may have to move. */
     LAYOUT;
 
     DirtyFlag worseOf(DirtyFlag other) {
-        return this.ordinal() >= other.ordinal() ? this : other;
+        return compareTo(other) >= 0 ? this : other;
     }
 }

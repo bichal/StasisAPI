@@ -1,28 +1,27 @@
 package net.bichal.mods.stasis.tree;
 
 import net.bichal.mods.stasis.invalidate.Invalidator;
+import net.minecraft.client.gui.GuiGraphics;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Base of every node in a Stasis tree: a bounding rectangle, a parent link, and
- * a dirty flag that propagates upward without touching siblings.
+ * A rectangle in a tree of them, which knows whether it is out of date. Extend {@link StasisWidget} for one that
+ * draws and {@link StasisGroup} for one that places others.
  *
- * <p><b>Propagation rule:</b> when a node's own flag changes, it reports the
- * same flag to its parent via {@link #onChildDirty(StasisNode, DirtyFlag)}.
- * A parent only needs to remember the worst flag among its children — it does
- * not walk into clean children, and a child's own {@link #markDirty} never
- * touches its siblings. This is what gives "hierarchical propagation ...
- * without requiring full re-baking of untouched sibling elements": a renderer
- * that sees a clean subtree root can skip the whole subtree in one check.
+ * <p>Marking a node dirty marks the ones above it and nothing else, so an update only visits what changed.
+ * Everything here is for the render thread.
  */
-public abstract class StasisNode {
+public abstract class StasisNode implements AutoCloseable {
 
-    protected float x, y, width, height;
-    protected StasisNode parent;
-    protected DirtyFlag dirty = DirtyFlag.LAYOUT; // everything starts dirty until first baked
-    private final List<Invalidator<?>> invalidators = new ArrayList<>(0);
+    private final List<Invalidator> triggers = new ArrayList<>(0);
+    private float x, y, width, height;
+    private DirtyFlag dirty = DirtyFlag.LAYOUT;
+    StasisGroup parent;
+
+    StasisNode() {
+    }
 
     public final float x() {
         return x;
@@ -40,15 +39,7 @@ public abstract class StasisNode {
         return height;
     }
 
-    public final DirtyFlag dirtyFlag() {
-        return dirty;
-    }
-
-    public final boolean isDirty() {
-        return dirty != DirtyFlag.NONE;
-    }
-
-    /** Moves/resizes this node; a no-op bounds write (same values) does not mark dirty. */
+    /** Moves or resizes it. The same bounds again cost nothing. */
     public final void setBounds(float x, float y, float width, float height) {
         if (x == this.x && y == this.y && width == this.width && height == this.height) {
             return;
@@ -60,57 +51,67 @@ public abstract class StasisNode {
         markDirty(DirtyFlag.LAYOUT);
     }
 
-    /**
-     * Marks this node dirty with at least {@code flag} and propagates upward.
-     * Idempotent and cheap to call every tick from an {@link Invalidator}: if
-     * the node is already at least as dirty as {@code flag}, nothing happens
-     * past this node, so repeated triggers on an already-dirty subtree cost one
-     * enum comparison.
-     */
-    public void markDirty(DirtyFlag flag) {
-        DirtyFlag merged = dirty.worseOf(flag);
-        if (merged == dirty) {
+    public final DirtyFlag dirtyFlag() {
+        return dirty;
+    }
+
+    public final boolean isDirty() {
+        return dirty != DirtyFlag.NONE;
+    }
+
+    /** Has it drawn anew before the next frame. For what no trigger watches; cheap to repeat. */
+    public final void markDirty(DirtyFlag flag) {
+        DirtyFlag worst = dirty.worseOf(flag);
+        if (worst == dirty) {
             return;
         }
-        dirty = merged;
+        dirty = worst;
         if (parent != null) {
-            parent.onChildDirty(this, merged);
+            parent.markDirty(worst);
         }
     }
 
-    /** Called by a child reporting its own dirty flag; default bubbles the same flag up. Groups override to batch. */
-    protected void onChildDirty(StasisNode child, DirtyFlag flag) {
-        markDirty(flag);
+    /** Has {@code trigger} mark this node, polled once per client tick. */
+    protected final void bindTrigger(Invalidator trigger) {
+        triggers.add(trigger);
     }
 
-    /**
-     * Rebakes this node's own geometry into its reserved mesh range. Called by
-     * the renderer only when {@link #isDirty()}; implementations must clear
-     * their own flag to {@link DirtyFlag#NONE} at the end (never clear a
-     * child's flag — the child clears itself when the renderer visits it).
-     */
-    public abstract void rebake();
-
-    final void attachTo(StasisNode parent) {
-        this.parent = parent;
-    }
-
-    /**
-     * Registers a zero-boxing state trigger: {@code supplier} is polled once per
-     * logical tick (not per frame) and this node is marked dirty with
-     * {@code flag} only when the polled value differs from the previous one.
-     * This is the "intuitive, event-driven API" sub-components use to bind to
-     * custom logical triggers (health delta, movement threshold, resize) without
-     * the node needing to know *why* it went dirty.
-     */
-    protected final <T> void bindTrigger(Invalidator<T> invalidator) {
-        invalidators.add(invalidator);
-    }
-
-    /** Polls every trigger bound via {@link #bindTrigger}; called once per logical tick, never per frame. */
-    public final void pollTriggers() {
-        for (Invalidator<?> invalidator : invalidators) {
-            invalidator.poll(this);
+    /** Polls the triggers of the tree. */
+    void tick() {
+        for (int i = 0; i < triggers.size(); i++) {
+            triggers.get(i).poll(this);
         }
     }
+
+    /** Puts right whatever is dirty in the tree. */
+    final void update() {
+        if (dirty == DirtyFlag.NONE) {
+            return;
+        }
+        if (dirty == DirtyFlag.LAYOUT) {
+            layout();
+        }
+        // Between the two: children that were just placed marked this node, and what a bake marks must stay marked.
+        dirty = DirtyFlag.NONE;
+        refresh();
+    }
+
+    /** Places what is inside, before any of it is refreshed. */
+    void layout() {
+    }
+
+    /** Bakes the node, or updates what is inside. */
+    abstract void refresh();
+
+    /** Marks the whole tree, for when the textures it was baked with are gone. */
+    void invalidate() {
+        markDirty(DirtyFlag.LAYOUT);
+    }
+
+    /** Draws the tree as it was last updated. */
+    abstract void draw(GuiGraphics graphics);
+
+    /** Frees the video memory of the tree. {@link StasisGroup#removeChild} and {@link StasisLayer#close} call it. */
+    @Override
+    public abstract void close();
 }

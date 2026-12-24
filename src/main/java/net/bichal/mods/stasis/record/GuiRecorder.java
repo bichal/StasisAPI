@@ -1,0 +1,287 @@
+package net.bichal.mods.stasis.record;
+
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import it.unimi.dsi.fastutil.objects.Object2ObjectSortedMaps;
+import net.bichal.mods.stasis.gpu.QuadBuffer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.resources.ResourceLocation;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+import java.util.IdentityHashMap;
+import java.util.Map;
+
+/**
+ * A {@link GuiGraphics} that writes quads into a {@link QuadBuffer} instead of drawing. Sprites, blits, fills,
+ * gradients and text all work, with any font, style and pose. Items, entities and scissors do not: they
+ * {@link #refuse} the recording, and whoever asked for it draws in the ordinary way.
+ */
+final class GuiRecorder extends GuiGraphics {
+
+    private final Consumers consumers;
+    private final Vector3f corner = new Vector3f();
+    private QuadBuffer out;
+    private int recording;
+    private String refusal;
+    private ResourceLocation lastTexture;
+    private int lastTextureId;
+
+    GuiRecorder() {
+        this(new Consumers());
+    }
+
+    private GuiRecorder(Consumers consumers) {
+        super(Minecraft.getInstance(), consumers);
+        this.consumers = consumers;
+        consumers.recorder = this;
+    }
+
+    void begin(QuadBuffer into) {
+        out = into;
+        refusal = null;
+        recording++;
+        lastTexture = null;
+        consumers.begin();
+        while (!pose().clear()) {
+            pose().popPose();
+        }
+        pose().setIdentity();
+    }
+
+    /** Says that what is being drawn cannot be replayed. Only the first reason counts. */
+    void refuse(String reason) {
+        if (refusal == null) {
+            refusal = reason;
+        }
+    }
+
+    /** Why the recording is of no use, or null if it is. */
+    String refusal() {
+        checkBetweenQuads();
+        return refusal;
+    }
+
+    @Override
+    public void innerBlit(ResourceLocation texture, int x1, int x2, int y1, int y2, int z, float u1, float u2, float v1, float v2) {
+        blit(texture, GlStateManager.BLEND.mode.enabled ? QuadBuffer.TEXTURED : QuadBuffer.OPAQUE, x1, x2, y1, y2, z, u1, u2, v1, v2, tinted(1, 1, 1, 1));
+    }
+
+    @Override
+    public void innerBlit(ResourceLocation texture, int x1, int x2, int y1, int y2, int z, float u1, float u2, float v1, float v2,
+                          float red, float green, float blue, float alpha) {
+        blit(texture, QuadBuffer.COLORED, x1, x2, y1, y2, z, u1, u2, v1, v2, tinted(red, green, blue, alpha));
+        RenderSystem.disableBlend();
+    }
+
+    private void blit(ResourceLocation texture, int kind, int x1, int x2, int y1, int y2, int z, float u1, float u2, float v1, float v2, int color) {
+        // Most of what is blitted in a row is on the same atlas.
+        if (!texture.equals(lastTexture)) {
+            lastTexture = texture;
+            lastTextureId = Minecraft.getInstance().getTextureManager().getTexture(texture).getId();
+        }
+        checkBetweenQuads();
+        out.source(lastTextureId, kind);
+        corner(x1, y1, z, u1, v1, color);
+        corner(x1, y2, z, u1, v2, color);
+        corner(x2, y2, z, u2, v2, color);
+        corner(x2, y1, z, u2, v1, color);
+    }
+
+    private void checkBetweenQuads() {
+        if (!out.betweenQuads()) {
+            refuse("it leaves a quad unfinished");
+        }
+    }
+
+    /** Nothing is held back. But drawing text and fills turns blending off, which shows in the next blit. */
+    @Override
+    public void flush() {
+        if (consumers.current != null) {
+            consumers.current = null;
+            RenderSystem.disableBlend();
+        }
+    }
+
+    private void corner(float x, float y, float z, float u, float v, int color) {
+        Matrix4f pose = pose().last().pose();
+        pose.transformPosition(x, y, z, corner);
+        out.vertex(corner.x, corner.y, corner.z, u, v, color);
+    }
+
+    @Override
+    public void enableScissor(int minX, int minY, int maxX, int maxY) {
+        refuse("it uses a scissor");
+    }
+
+    @Override
+    public void disableScissor() {
+    }
+
+    /** {@code setShaderColor} takes effect when something is drawn, so it has to be in the vertices. */
+    private static int tinted(float red, float green, float blue, float alpha) {
+        float[] tint = RenderSystem.getShaderColor();
+        return abgr(red * tint[0], green * tint[1], blue * tint[2], alpha * tint[3]);
+    }
+
+    private static int abgr(float red, float green, float blue, float alpha) {
+        return channel(alpha) << 24 | channel(blue) << 16 | channel(green) << 8 | channel(red);
+    }
+
+    private static int channel(float value) {
+        return Math.round(Math.clamp(value, 0f, 1f) * 255f);
+    }
+
+    /** What {@link GuiGraphics} gets its vertex consumers from. */
+    private static final class Consumers extends MultiBufferSource.BufferSource {
+
+        private final Map<RenderType, Consumer> byType = new IdentityHashMap<>();
+        private GuiRecorder recorder;
+        private Consumer current;
+
+        /** Types that some mod makes anew each time must not pile up. */
+        private void begin() {
+            if (byType.size() > 64) {
+                byType.clear();
+            }
+            current = null;
+        }
+
+        private Consumers() {
+            super(null, Object2ObjectSortedMaps.emptyMap());
+        }
+
+        @Override
+        public VertexConsumer getBuffer(RenderType type) {
+            Consumer consumer = byType.get(type);
+            if (consumer == null) {
+                consumer = new Consumer(recorder, type);
+                byType.put(type, consumer);
+            }
+            consumer.resolve();
+            return consumer;
+        }
+
+        @Override
+        public void endLastBatch() {
+        }
+
+        @Override
+        public void endBatch() {
+        }
+
+        @Override
+        public void endBatch(RenderType type) {
+        }
+    }
+
+    /** Turns the vertices of one render type into quads of its texture. */
+    private static final class Consumer implements VertexConsumer {
+
+        private final GuiRecorder recorder;
+        private final RenderType type;
+        private static final int FULL_LIGHT = 15 << 4;
+
+        private int resolvedIn;
+        private int texture;
+        private int kind;
+
+        private Consumer(GuiRecorder recorder, RenderType type) {
+            this.recorder = recorder;
+            this.type = type;
+        }
+
+        /** Finds out what the type draws with by letting it set that up. The textures may differ in each recording. */
+        private void resolve() {
+            if (resolvedIn == recorder.recording) {
+                return;
+            }
+            resolvedIn = recorder.recording;
+            // A type without a shader would leave the one before.
+            RenderSystem.setShader(() -> null);
+            type.setupRenderState();
+            ShaderInstance shader = RenderSystem.getShader();
+            texture = RenderSystem.getShaderTexture(0);
+            type.clearRenderState();
+            if (shader == GameRenderer.getRendertypeTextShader()) {
+                kind = QuadBuffer.TEXT;
+            } else if (shader == GameRenderer.getRendertypeTextIntensityShader()) {
+                kind = QuadBuffer.TEXT_INTENSITY;
+            } else if (shader == GameRenderer.getRendertypeGuiShader()) {
+                kind = QuadBuffer.SOLID;
+            } else {
+                kind = -1;
+            }
+            if (shader == null || type.mode() != VertexFormat.Mode.QUADS) {
+                kind = -1;
+            }
+        }
+
+        /** As the default, without a new vector for each vertex. */
+        @Override
+        public VertexConsumer addVertex(Matrix4f pose, float x, float y, float z) {
+            Vector3f corner = pose.transformPosition(x, y, z, recorder.corner);
+            return addVertex(corner.x, corner.y, corner.z);
+        }
+
+        @Override
+        public VertexConsumer addVertex(float x, float y, float z) {
+            if (kind < 0) {
+                recorder.refuse("it draws " + type);
+                return this;
+            }
+            if (recorder.out.betweenQuads()) {
+                recorder.out.source(texture, kind);
+                recorder.consumers.current = this;
+            } else if (recorder.consumers.current != this) {
+                recorder.refuse("it writes two quads at once");
+            }
+            recorder.out.vertex(x, y, z, 0, 0, -1);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setColor(int red, int green, int blue, int alpha) {
+            if (kind >= 0) {
+                float[] tint = RenderSystem.getShaderColor();
+                boolean plain = tint[0] == 1 && tint[1] == 1 && tint[2] == 1 && tint[3] == 1;
+                recorder.out.lastColor(plain ? alpha << 24 | blue << 16 | green << 8 | red
+                        : tinted(red / 255f, green / 255f, blue / 255f, alpha / 255f));
+            }
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv(float u, float v) {
+            if (kind >= 0) {
+                recorder.out.lastUv(u, v);
+            }
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv1(int u, int v) {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv2(int u, int v) {
+            if (u != FULL_LIGHT || v != FULL_LIGHT) {
+                recorder.refuse("it lights its text");
+            }
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setNormal(float x, float y, float z) {
+            return this;
+        }
+    }
+}

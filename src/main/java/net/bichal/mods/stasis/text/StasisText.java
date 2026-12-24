@@ -1,77 +1,56 @@
 package net.bichal.mods.stasis.text;
 
-import net.bichal.mods.stasis.gpu.QuadMesh;
-import net.bichal.mods.stasis.gpu.VertexFormat;
+import net.bichal.mods.stasis.invalidate.Invalidator;
+import net.bichal.mods.stasis.tree.DirtyFlag;
 import net.bichal.mods.stasis.tree.StasisWidget;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 
-import java.nio.ByteBuffer;
-import java.util.List;
 import java.util.function.Supplier;
 
-/**
- * Bakes a string into persistent quads via a host-supplied {@link GlyphBaker},
- * and only re-bakes when the string, color or style actually changes — "bakes
- * text quads into persistent static VRAM meshes until string values or style
- * states change", directly. A clean {@link StasisText} costs nothing at
- * render time beyond the {@code isDirty()} check every {@link StasisWidget}
- * already pays.
- */
+/** One line of text, laid out again only when it or its color changes. It keeps its styles and fonts. */
 public final class StasisText extends StasisWidget {
 
-    private final GlyphBaker baker;
-    private final Supplier<String> content;
-    private String cached = "";
-    private int colorRgba = 0xFFFFFFFF;
+    private FormattedCharSequence line = FormattedCharSequence.EMPTY;
+    private int color = 0xFFFFFFFF;
+    private boolean shadow = true;
 
-    public StasisText(QuadMesh mesh, int firstVertex, int maxChars, GlyphBaker baker, Supplier<String> content) {
-        super(mesh, firstVertex, maxChars);
-        this.baker = baker;
-        this.content = content;
+    public StasisText(Supplier<Component> text) {
+        bindTrigger(Invalidator.of(() -> {
+            Component now = text.get();
+            line = now.getVisualOrderText();
+            return now;
+        }, DirtyFlag.CONTENT));
+        // Obfuscated text is another one each time it is drawn.
+        bindTrigger(new Invalidator(DirtyFlag.CONTENT) {
+            @Override
+            protected boolean changed() {
+                return !line.accept((index, style, character) -> !style.isObfuscated());
+            }
+        });
     }
 
-    /** Call once per logical tick (host wires this via a bound Invalidator, or directly) — compares by value. */
-    public void refreshFromSource() {
-        String current = content.get();
-        if (!current.equals(cached)) {
-            cached = current;
-            markDirty(net.bichal.mods.stasis.tree.DirtyFlag.CONTENT);
+    /** @param argb of the parts whose style has no color */
+    public StasisText color(int argb) {
+        if (argb != color) {
+            color = argb;
+            markDirty(DirtyFlag.CONTENT);
         }
+        return this;
     }
 
-    public void setColor(int colorRgba) {
-        if (colorRgba == this.colorRgba) {
-            return;
+    public StasisText shadow(boolean shadow) {
+        if (shadow != this.shadow) {
+            this.shadow = shadow;
+            markDirty(DirtyFlag.CONTENT);
         }
-        this.colorRgba = colorRgba;
-        markDirty(net.bichal.mods.stasis.tree.DirtyFlag.CONTENT);
+        return this;
     }
 
     @Override
-    protected void writeQuads(ByteBuffer staging) {
-        List<GlyphQuad> quads = baker.bakeString(cached, x(), y(), colorRgba);
-        int written = 0;
-        int max = quadCapacity;
-        for (int i = 0; i < quads.size() && written < max; i++) {
-            writeQuad(staging, quads.get(i));
-            written++;
-        }
-        for (; written < max; written++) {
-            writeDegenerate(staging);
-        }
-    }
-
-    private void writeQuad(ByteBuffer out, GlyphQuad g) {
-        VertexFormat.writeVertex(out, g.x0(), g.y0(), g.u0(), g.v0(), colorRgba);
-        VertexFormat.writeVertex(out, g.x1(), g.y0(), g.u1(), g.v0(), colorRgba);
-        VertexFormat.writeVertex(out, g.x0(), g.y1(), g.u0(), g.v1(), colorRgba);
-        VertexFormat.writeVertex(out, g.x1(), g.y0(), g.u1(), g.v0(), colorRgba);
-        VertexFormat.writeVertex(out, g.x1(), g.y1(), g.u1(), g.v1(), colorRgba);
-        VertexFormat.writeVertex(out, g.x0(), g.y1(), g.u0(), g.v1(), colorRgba);
-    }
-
-    private void writeDegenerate(ByteBuffer out) {
-        for (int v = 0; v < VertexFormat.VERTICES_PER_QUAD; v++) {
-            VertexFormat.writeDegenerateVertex(out);
-        }
+    protected void bake(GuiGraphics graphics) {
+        graphics.drawString(Minecraft.getInstance().font, line, x(), y(), color, shadow);
     }
 }
