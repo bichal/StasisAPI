@@ -108,6 +108,73 @@ class QuadBufferTest {
     }
 
     @Test
+    void overlaysAndCutsStartABatch() {
+        quad(quads, 1, QuadBuffer.TEXTURED, 0);
+        quads.source(0, QuadBuffer.SOLID, true);
+        for (int corner = 0; corner < 4; corner++) {
+            quads.vertex(0, 0, 0, 0, 0, 0);
+        }
+        quad(quads, 1, QuadBuffer.TEXTURED, 0);
+        assertEquals(3, quads.batches());
+        assertFalse(quads.overlay(0));
+        assertTrue(quads.overlay(1));
+        assertFalse(quads.overlay(2));
+
+        assertEquals(3, quads.cut());
+        assertEquals(3, quads.batches(), "nothing yet to put in another");
+        quad(quads, 1, QuadBuffer.TEXTURED, 0);
+        assertEquals(4, quads.batches());
+        assertEquals(3, quads.firstQuad(3));
+    }
+
+    @Test
+    void truncatedQuadsLeaveNoTrace() {
+        quad(quads, 1, QuadBuffer.TEXTURED, 0);
+        quad(quads, 1, QuadBuffer.TEXTURED, 1);
+        int before = quads.quads();
+        for (int texture = 2; texture < 20; texture++) {
+            quad(quads, texture, QuadBuffer.TEXTURED, 0);
+        }
+        quads.truncate(before);
+        assertEquals(2, quads.quads());
+        assertEquals(1, quads.batches());
+        assertEquals(2, quads.quads(0));
+        quad(quads, 30, QuadBuffer.TEXTURED, 5);
+        int last = quads.batches() - 1;
+        assertEquals(1, quads.quads(last));
+        assertEquals(30, quads.texture(last, quads.bytes().get(2 * QuadBuffer.QUAD_BYTES + 24)));
+    }
+
+    @Test
+    void lightIsFullUnlessSaidOtherwise() {
+        quad(quads, 1, QuadBuffer.CUTOUT, 0);
+        quads.lastLight(0.4f);
+        assertEquals(1f, quads.bytes().getFloat(28));
+        assertEquals(0.4f, quads.bytes().getFloat(3 * QuadBuffer.VERTEX_BYTES + 28));
+    }
+
+    @Test
+    void sortingByDepthMovesWholeQuadsAndKeepsTies() {
+        float[] depths = {9, 5, 1, 5, 3};
+        quads.source(1, QuadBuffer.TEXTURED);
+        for (int i = 0; i < depths.length; i++) {
+            for (int corner = 0; corner < 4; corner++) {
+                quads.vertex(i, corner, depths[i], 0, 0, 0);
+            }
+        }
+        quads.sortByDepth(1);
+        ByteBuffer bytes = quads.bytes();
+        int[] expected = {0, 2, 4, 1, 3};
+        for (int i = 0; i < expected.length; i++) {
+            for (int corner = 0; corner < 4; corner++) {
+                int at = i * QuadBuffer.QUAD_BYTES + corner * QuadBuffer.VERTEX_BYTES;
+                assertEquals(expected[i], bytes.getFloat(at));
+                assertEquals(corner, bytes.getFloat(at + 4));
+            }
+        }
+    }
+
+    @Test
     void sameAsComparesEverythingThatIsDrawn() {
         quad(quads, 1, QuadBuffer.TEXTURED, 0);
         quad(other, 1, QuadBuffer.TEXTURED, 0);

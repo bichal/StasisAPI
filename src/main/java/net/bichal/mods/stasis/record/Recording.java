@@ -8,6 +8,8 @@ import net.bichal.mods.stasis.gpu.QuadMesh;
 import net.bichal.mods.stasis.gpu.StasisShader;
 import net.minecraft.client.gui.GuiGraphics;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -34,6 +36,7 @@ public final class Recording implements AutoCloseable {
 
     private final String name;
     private final QuadMesh mesh = new QuadMesh();
+    private List<LiveItem> live = List.of();
     /** {@link Stasis#reloads} when it was refused. Another one is another chance: the resources may be to blame. */
     private int refusedAt = -1;
 
@@ -46,7 +49,8 @@ public final class Recording implements AutoCloseable {
      * Runs {@code drawing} once, with a {@link GuiGraphics} that takes down what it draws. The pose starts at the
      * identity: {@link #draw} applies the one of the moment.
      *
-     * <p>It may turn out that it cannot be replayed: it draws items or entities, scissors, or goes around
+     * <p>An item that glints or is drawn by code of its own is still drawn in every frame, in its place among the rest.
+     * But it may turn out that nothing can be replayed: the code draws entities, scissors, or goes around
      * {@link GuiGraphics}. The recording is {@link #refused} from then on, and does not try again before the next
      * resource reload.
      */
@@ -54,17 +58,19 @@ public final class Recording implements AutoCloseable {
         if (refused()) {
             return;
         }
-        String refusal = Stasis.shadersReplaced() ? "a resource pack changes the shaders of the GUI" : tryTo(drawing);
+        List<LiveItem> items = new ArrayList<>(0);
+        String refusal = Stasis.shadersReplaced() ? "a resource pack changes the shaders of the GUI" : tryTo(drawing, items);
         if (refusal == null) {
+            live = items;
             mesh.replace();
         } else {
             Stasis.LOGGER.info("{} is drawn every frame: {}", name, refusal);
             refusedAt = Stasis.reloads();
-            mesh.close();
+            close();
         }
     }
 
-    private static String tryTo(Consumer<GuiGraphics> drawing) {
+    private static String tryTo(Consumer<GuiGraphics> drawing, List<LiveItem> live) {
         if (active) {
             throw new IllegalStateException("Stasis: a recording was started inside another");
         }
@@ -77,7 +83,7 @@ public final class Recording implements AutoCloseable {
         active = true;
         try {
             RenderSystem.setShaderColor(1, 1, 1, 1);
-            recorder.begin(QuadMesh.scratch());
+            recorder.begin(QuadMesh.scratch(), live);
             BufferUploader.reset();
             // Whatever vanilla draws with, or a buffer of one's own, replaces it.
             BufferUploader.lastImmediateBuffer = untouched;
@@ -115,10 +121,10 @@ public final class Recording implements AutoCloseable {
 
     /** Draws the last recording at the pose and color of the moment. */
     public void draw(GuiGraphics graphics) {
-        if (!mesh.isEmpty() && !refuse("it draws another recording")) {
+        if (!isEmpty() && !refuse("it draws another recording")) {
             StasisShader.begin(graphics);
             try {
-                StasisShader.draw(mesh, graphics);
+                drawBetween(graphics);
             } finally {
                 StasisShader.end();
             }
@@ -127,15 +133,25 @@ public final class Recording implements AutoCloseable {
 
     /** For several in a row: {@link #draw} without {@link StasisShader#begin} and {@link StasisShader#end}. */
     public void drawBetween(GuiGraphics graphics) {
-        StasisShader.draw(mesh, graphics);
+        int batch = 0;
+        for (int i = 0; i < live.size(); i++) {
+            LiveItem item = live.get(i);
+            StasisShader.draw(mesh, batch, item.batch(), graphics);
+            batch = item.batch();
+            StasisShader.end();
+            item.draw(graphics);
+            StasisShader.begin(graphics);
+        }
+        StasisShader.draw(mesh, batch, mesh.batches(), graphics);
     }
 
     public boolean isEmpty() {
-        return mesh.isEmpty();
+        return mesh.isEmpty() && live.isEmpty();
     }
 
     @Override
     public void close() {
+        live = List.of();
         mesh.close();
     }
 }

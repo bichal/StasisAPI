@@ -26,8 +26,8 @@ public abstract class StasisWidget extends StasisNode {
     private final Recording recording = new Recording(getClass().getName());
 
     /**
-     * Draws the widget at its {@link #x()} and {@link #y()}. Sprites, blits, fills, gradients and text can be baked.
-     * Items, entities and scissors cannot: a widget with them works, but it is drawn every frame.
+     * Draws the widget at its {@link #x()} and {@link #y()}. Sprites, blits, fills, gradients, text
+     * and items can be baked. Entities and scissors cannot: a widget with them works, but it is drawn every frame.
      */
     protected abstract void bake(GuiGraphics graphics);
 

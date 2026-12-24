@@ -20,15 +20,16 @@ import static org.lwjgl.opengl.GL20.GL_LINK_STATUS;
 import static org.lwjgl.opengl.GL20.GL_VERTEX_SHADER;
 
 /**
- * The one program every {@link QuadMesh} is drawn with. It does what five of vanilla's do ({@code position_tex},
- * {@code position_tex_color}, {@code gui}, {@code text} and {@code text_intensity}), down to the alpha they discard at, choosing by quad.
+ * The one program every {@link QuadMesh} is drawn with. It does what seven of vanilla's do ({@code position_tex},
+ * {@code position_tex_color}, {@code gui}, {@code text}, {@code text_intensity}, and those of the items: {@code entity_cutout}
+ * and {@code entity_translucent_cull}), down to the alpha they discard at, choosing by quad.
  *
  * <p>Everything drawn goes between {@link #begin} and {@link #end}, which leave OpenGL as vanilla's own GUI drawing
  * does: no program, no vertex array, blending off, texture unit 0 active.
  */
 public final class StasisShader {
 
-    static final String[] ATTRIBUTES = {"Position", "UV", "Color", "Source"};
+    static final String[] ATTRIBUTES = {"Position", "UV", "Color", "Source", "Shade"};
 
     private static final int LIGHT_UNIT = QuadBuffer.BATCH_TEXTURES;
 
@@ -38,6 +39,7 @@ public final class StasisShader {
             in vec2 UV;
             in vec4 Color;
             in uvec2 Source;
+            in float Shade;
             uniform mat4 Transform;
             uniform sampler2D Light;
             out vec2 uv;
@@ -47,7 +49,7 @@ public final class StasisShader {
             void main() {
                 gl_Position = Transform * vec4(Position, 1.0);
                 uv = UV;
-                color = Color;
+                color = vec4(Color.rgb * Shade, Color.a);
                 if (Source.y >= 4u) {
                     color *= texelFetch(Light, ivec2(15, 15), 0);
                 }
@@ -82,13 +84,16 @@ public final class StasisShader {
                 vec4 result = color;
                 if (kind != 2u) {
                     vec4 sampled = texel();
+                    if (kind == 6u && sampled.a < 0.1) {
+                        discard;
+                    }
                     result *= kind == 5u ? sampled.rrrr : sampled;
                 }
                 if (result.a == 0.0 || kind >= 3u && result.a < 0.1) {
                     discard;
                 }
                 fragColor = result * Tint;
-                if (kind == 0u) {
+                if (kind == 0u || kind == 6u) {
                     fragColor.a = 1.0;
                 }
             }
@@ -122,7 +127,12 @@ public final class StasisShader {
     }
 
     public static void draw(QuadMesh mesh, GuiGraphics graphics) {
-        if (mesh.isEmpty()) {
+        draw(mesh, 0, mesh.batches(), graphics);
+    }
+
+    /** Some of the batches of {@code mesh}, for what has something to draw between them. */
+    public static void draw(QuadMesh mesh, int from, int to, GuiGraphics graphics) {
+        if (mesh.isEmpty() || from == to) {
             return;
         }
         TRANSFORM.set(RenderSystem.getProjectionMatrix()).mul(RenderSystem.getModelViewMatrix())
@@ -136,7 +146,7 @@ public final class StasisShader {
             GlStateManager._bindTexture(RenderSystem.getShaderTexture(2));
             light.turnOffLightLayer();
         }
-        mesh.draw();
+        mesh.draw(from, to);
     }
 
     public static void end() {

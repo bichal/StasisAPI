@@ -23,7 +23,8 @@ public final class Stasis {
     public static final Logger LOGGER = LoggerFactory.getLogger("Stasis");
 
     /** What {@link net.bichal.mods.stasis.gpu.StasisShader} stands in for. */
-    private static final String[] SHADERS = {"position_tex", "position_tex_color", "rendertype_gui", "rendertype_text", "rendertype_text_intensity"};
+    private static final String[] SHADERS = {"position_tex", "position_tex_color", "rendertype_gui", "rendertype_text", "rendertype_text_intensity",
+            "rendertype_gui_overlay", "rendertype_entity_cutout", "rendertype_entity_translucent_cull"};
 
     private static int ticks;
     private static int reloads;

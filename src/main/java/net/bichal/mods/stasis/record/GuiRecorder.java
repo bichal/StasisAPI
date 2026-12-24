@@ -13,15 +13,21 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
  * A {@link GuiGraphics} that writes quads into a {@link QuadBuffer} instead of drawing. Sprites, blits, fills,
- * gradients and text all work, with any font, style and pose. Items, entities and scissors do not: they
+ * gradients, text and most items all work, with any font, style and pose. An item that cannot be replayed, because it
+ * glints or is drawn by code of its own, becomes a {@link LiveItem}. Entities and scissors do not work: they
  * {@link #refuse} the recording, and whoever asked for it draws in the ordinary way.
  */
 final class GuiRecorder extends GuiGraphics {
@@ -29,6 +35,7 @@ final class GuiRecorder extends GuiGraphics {
     private final Consumers consumers;
     private final Vector3f corner = new Vector3f();
     private QuadBuffer out;
+    private List<LiveItem> live;
     private int recording;
     private String refusal;
     private ResourceLocation lastTexture;
@@ -44,8 +51,9 @@ final class GuiRecorder extends GuiGraphics {
         consumers.recorder = this;
     }
 
-    void begin(QuadBuffer into) {
+    void begin(QuadBuffer into, List<LiveItem> live) {
         out = into;
+        this.live = live;
         refusal = null;
         recording++;
         lastTexture = null;
@@ -54,6 +62,31 @@ final class GuiRecorder extends GuiGraphics {
             pose().popPose();
         }
         pose().setIdentity();
+    }
+
+    /** Where every other {@code renderItem} and {@code renderFakeItem} ends. */
+    @Override
+    public void renderItem(@Nullable LivingEntity entity, @Nullable Level level, ItemStack stack, int x, int y, int seed, int guiOffset) {
+        if (stack.isEmpty() || refusal != null) {
+            return;
+        }
+        checkBetweenQuads();
+        Minecraft mc = Minecraft.getInstance();
+        if (!stack.hasFoil() && !mc.getItemRenderer().getModel(stack, level, entity, seed).isCustomRenderer()) {
+            int before = out.quads();
+            super.renderItem(entity, level, stack, x, y, seed, guiOffset);
+            if (refusal() == null) {
+                return;
+            }
+            refusal = null;
+            consumers.current = null;
+            out.truncate(before);
+        }
+        if (entity != null && entity != mc.player) {
+            refuse("it draws an item in the hands of " + entity);
+            return;
+        }
+        live.add(new LiveItem(out.cut(), new Matrix4f(pose().last().pose()), stack, x, y, seed, guiOffset, entity == null));
     }
 
     /** Says that what is being drawn cannot be replayed. Only the first reason counts. */
@@ -105,7 +138,7 @@ final class GuiRecorder extends GuiGraphics {
     @Override
     public void flush() {
         if (consumers.current != null) {
-            consumers.current = null;
+            consumers.follow(null);
             RenderSystem.disableBlend();
         }
     }
@@ -145,6 +178,8 @@ final class GuiRecorder extends GuiGraphics {
         private final Map<RenderType, Consumer> byType = new IdentityHashMap<>();
         private GuiRecorder recorder;
         private Consumer current;
+        /** The first quad it wrote. */
+        private int first;
 
         /** Types that some mod makes anew each time must not pile up. */
         private void begin() {
@@ -152,6 +187,18 @@ final class GuiRecorder extends GuiGraphics {
                 byType.clear();
             }
             current = null;
+        }
+
+        /** {@code next} writes from here on. Those of the one before it are complete. */
+        private void follow(@Nullable Consumer next) {
+            if (next == current) {
+                return;
+            }
+            if (current != null && current.type.sortOnUpload()) {
+                recorder.out.sortByDepth(first);
+            }
+            current = next;
+            first = recorder.out.quads();
         }
 
         private Consumers() {
@@ -185,17 +232,19 @@ final class GuiRecorder extends GuiGraphics {
     /** Turns the vertices of one render type into quads of its texture. */
     private static final class Consumer implements VertexConsumer {
 
-        private final GuiRecorder recorder;
-        private final RenderType type;
         private static final int FULL_LIGHT = 15 << 4;
 
+        private final GuiRecorder recorder;
+        private final RenderType type;
         private int resolvedIn;
         private int texture;
         private int kind;
+        private boolean overlay;
 
         private Consumer(GuiRecorder recorder, RenderType type) {
             this.recorder = recorder;
             this.type = type;
+            overlay = type == RenderType.guiOverlay();
         }
 
         /** Finds out what the type draws with by letting it set that up. The textures may differ in each recording. */
@@ -214,8 +263,13 @@ final class GuiRecorder extends GuiGraphics {
                 kind = QuadBuffer.TEXT;
             } else if (shader == GameRenderer.getRendertypeTextIntensityShader()) {
                 kind = QuadBuffer.TEXT_INTENSITY;
-            } else if (shader == GameRenderer.getRendertypeGuiShader()) {
+            } else if (shader == GameRenderer.getRendertypeGuiShader() || overlay) {
                 kind = QuadBuffer.SOLID;
+            } else if (shader == GameRenderer.getRendertypeEntityTranslucentCullShader()) {
+                // Read as text is: only the light on each side of the item is added.
+                kind = QuadBuffer.TEXT;
+            } else if (shader == GameRenderer.getRendertypeEntityCutoutShader()) {
+                kind = QuadBuffer.CUTOUT;
             } else {
                 kind = -1;
             }
@@ -238,8 +292,8 @@ final class GuiRecorder extends GuiGraphics {
                 return this;
             }
             if (recorder.out.betweenQuads()) {
-                recorder.out.source(texture, kind);
-                recorder.consumers.current = this;
+                recorder.consumers.follow(this);
+                recorder.out.source(texture, kind, overlay);
             } else if (recorder.consumers.current != this) {
                 recorder.refuse("it writes two quads at once");
             }
@@ -281,7 +335,16 @@ final class GuiRecorder extends GuiGraphics {
 
         @Override
         public VertexConsumer setNormal(float x, float y, float z) {
+            // Only items have normals. This is minecraft_mix_light, with the normal rounded as in a vertex buffer.
+            Vector3f normal = recorder.corner.set(rounded(x), rounded(y), rounded(z));
+            float light = Math.max(0, RenderSystem.shaderLightDirections[0].dot(normal))
+                    + Math.max(0, RenderSystem.shaderLightDirections[1].dot(normal));
+            recorder.out.lastLight(Math.min(1, light * 0.6f + 0.4f));
             return this;
+        }
+
+        private static float rounded(float normal) {
+            return (byte) (int) (Math.clamp(normal, -1f, 1f) * 127f) / 127f;
         }
     }
 }

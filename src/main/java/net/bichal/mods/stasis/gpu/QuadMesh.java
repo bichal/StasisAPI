@@ -58,19 +58,35 @@ public final class QuadMesh implements AutoCloseable {
         return quads.lit();
     }
 
-    /** Between {@link StasisShader#begin} and {@link StasisShader#end}. */
-    void draw() {
+    public int batches() {
+        return quads.batches();
+    }
+
+    /** Batches {@code from} to {@code to}, without that one. Between {@link StasisShader#begin} and {@link StasisShader#end}. */
+    void draw(int from, int to) {
         GlStateManager._glBindVertexArray(vertexArray);
         RenderSystem.AutoStorageIndexBuffer indices = RenderSystem.getSequentialBuffer(VertexFormat.Mode.QUADS);
         indices.bind(quads.quads() * 6);
         VertexFormat.IndexType type = indices.type();
-        for (int batch = 0; batch < quads.batches(); batch++) {
+        for (int batch = from; batch < to; batch++) {
+            if (quads.quads(batch) == 0) {
+                continue;
+            }
             for (int i = 0; i < quads.textures(batch); i++) {
                 GlStateManager._activeTexture(GL_TEXTURE0 + i);
                 GlStateManager._bindTexture(quads.texture(batch, i));
             }
+            boolean overlay = quads.overlay(batch);
+            if (overlay) {
+                RenderSystem.disableDepthTest();
+                RenderSystem.depthMask(false);
+            }
             GlStateManager._drawElements(GL_TRIANGLES, quads.quads(batch) * 6, type.asGLType,
                     (long) quads.firstQuad(batch) * 6 * type.bytes);
+            if (overlay) {
+                RenderSystem.enableDepthTest();
+                RenderSystem.depthMask(true);
+            }
         }
     }
 
@@ -93,6 +109,7 @@ public final class QuadMesh implements AutoCloseable {
             GlStateManager._vertexAttribPointer(0, 3, GL_FLOAT, false, stride, 0);
             GlStateManager._vertexAttribPointer(1, 2, GL_FLOAT, false, stride, 12);
             GlStateManager._vertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, true, stride, 20);
+            GlStateManager._vertexAttribPointer(4, 1, GL_FLOAT, false, stride, 28);
             GlStateManager._vertexAttribIPointer(3, 2, GL_UNSIGNED_BYTE, stride, 24);
             VertexBuffer.unbind();
         }
