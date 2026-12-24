@@ -1,10 +1,10 @@
 ======================================================================
-STASIS LICENSING
+STASIS API LICENSING
 ======================================================================
 
 Copyright (c) Bichal
 
-Stasis is made of two kinds of content, each under its own license.
+Stasis API is made of two kinds of content, each under its own license.
 
 1. SOURCE CODE
    All source code in this repository (Java, C++, build scripts) is
