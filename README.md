@@ -1,31 +1,38 @@
 # Stasis API
 
-A library for HUDs that are drawn once and repeated from video memory until something in them changes. You draw with
-vanilla's `GuiGraphics`, as always; Stasis decides when. On its own it draws nothing: [RetainUI](https://github.com/bichal/RetainUI)
-is built on it.
+<p align="center">
+<img src="https://img.shields.io/badge/Minecraft-1.21.1-3c8527?style=for-the-badge" alt="Minecraft 1.21.1">
+<img src="https://img.shields.io/badge/NeoForge-Client_only-e8710a?style=for-the-badge" alt="NeoForge, client only">
+<img src="https://img.shields.io/badge/Type-Library-7c3aed?style=for-the-badge" alt="Library">
+</p>
 
----
+> **Stasis API is a library for mods that draw on the screen.** You install it because a mod you want needs it, like
+> [RetainUI](https://github.com/bichal/RetainUI). On its own it changes nothing you can see: it lets those mods draw
+> something once and repeat it from video memory until it changes, in place of drawing it again in every frame.
 
-## ✨ Features
+## 📦 Requirements
 
-| Feature | What it does |
-|---|---|
-| **Draw with `GuiGraphics`** | Sprites, blits, fills, gradients, text and items, with any font, style or pose, are taken down as quads. No vertex formats, texture bindings or buffer offsets to learn |
-| **One draw call** | A widget goes out in a single call, with up to eight textures in it. Vanilla makes one per sprite, item and piece of text |
-| **Triggers** | `Invalidator.ofInt`, `ofFloat` and `of` look at a value once per tick, and the widget is only drawn anew if it is another |
-| **Trees** | `StasisGroup` places widgets. A change in one leaves the others as they are |
-| **Looks the same** | Same pose, depth, blending, tint and light as vanilla's own drawing |
-| **Items that glint** | Enchanted ones, chests, shields and others that code of their own draws stay live, in their place among what is repeated |
-| **Never in the way** | What cannot be repeated is drawn every frame instead: entities, scissors, or anything at all under a resource pack with its own GUI shaders |
+- 🟩 **Minecraft:** 1.21.1
+- 🔶 **Loader:** NeoForge 21.1
+- ☕ **Java:** 21, which the official launcher already brings
+- 🖥️ **Where:** only on your client. You can join any server with it.
 
-## 📋 Requirements
+## ⚡ What it gives those mods
 
-| | |
-|---|---|
-| **Minecraft** | 1.21.1 |
-| **Loader** | NeoForge 21.1.x |
-| **Java** | 21+ |
-| **Side** | Client only |
+- 🖌️ **Nothing new to learn.** They draw with vanilla's `GuiGraphics`, as always: sprites, fills, gradients, text and
+  items, with any font or pose.
+- 📦 **Fewer draw calls.** A widget goes out in one, with up to eight textures in it. Vanilla makes one for almost every
+  sprite, item and piece of text.
+- 🔔 **Drawn when it changes.** A widget says which values it shows. They are looked at once per tick, and it is only
+  drawn anew if one is different.
+- 🌳 **Trees of widgets.** A change in one leaves the others as they are.
+- 🧩 **Layers of the HUD.** Ticks, the size of the window and resource reloads are looked after.
+
+## 👀 It looks the same
+
+- ✅ Same position, depth, transparency, tint and light as vanilla's own drawing.
+- ✅ Items that glint or have a renderer of their own, like shields and chests, stay live, in their place among the rest.
+- ✅ What cannot be repeated is drawn in every frame, as without Stasis.
 
 <!-- publish:off -->
 
