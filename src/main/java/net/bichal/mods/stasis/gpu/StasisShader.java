@@ -89,7 +89,8 @@ public final class StasisShader {
                     }
                     result *= kind == 5u ? sampled.rrrr : sampled;
                 }
-                if (result.a == 0.0 || kind >= 3u && result.a < 0.1) {
+                // Cutout does not blend, so vanilla never notices a color without alpha. Some mods tint with those.
+                if (kind != 6u && (result.a == 0.0 || kind >= 3u && result.a < 0.1)) {
                     discard;
                 }
                 fragColor = result * Tint;
@@ -117,6 +118,8 @@ public final class StasisShader {
         if (program == 0) {
             link();
         }
+        // Flushing leaves it on in vanilla. Mods that batch in another way may not.
+        RenderSystem.enableDepthTest();
         RenderSystem.enableBlend();
         // Vanilla's for text and fills. It also leaves the right alpha in a framebuffer that is drawn over the screen.
         RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,

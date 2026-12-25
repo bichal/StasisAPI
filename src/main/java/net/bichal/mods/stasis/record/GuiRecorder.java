@@ -92,6 +92,9 @@ final class GuiRecorder extends GuiGraphics {
             return;
         }
         live.add(new LiveItem(out.cut(), new Matrix4f(pose().last().pose()), RenderSystem.getShaderColor().clone(), stack, x, y, seed, guiOffset, entity == null));
+        // As any other item leaves it.
+        RenderSystem.disableBlend();
+        RenderSystem.enableDepthTest();
     }
 
     /** Says that what is being drawn cannot be replayed. Only the first reason counts. */
@@ -126,7 +129,8 @@ final class GuiRecorder extends GuiGraphics {
             lastTextureId = Minecraft.getInstance().getTextureManager().getTexture(texture).getId();
         }
         checkBetweenQuads();
-        out.source(lastTextureId, kind);
+        // Some mods turn the depth test off to draw over an item.
+        out.source(lastTextureId, kind, !GlStateManager.DEPTH.mode.enabled);
         corner(x1, y1, z, u1, v1, color);
         corner(x1, y2, z, u1, v2, color);
         corner(x2, y2, z, u2, v2, color);
@@ -139,13 +143,17 @@ final class GuiRecorder extends GuiGraphics {
         }
     }
 
-    /** Nothing is held back. But drawing text and fills turns blending off, which shows in the next blit. */
+    /**
+     * Nothing is held back. But drawing text and fills turns blending off, which shows in the next blit, and the depth
+     * test is on after it, whatever it was.
+     */
     @Override
     public void flush() {
         if (consumers.current != null) {
             consumers.follow(null);
             RenderSystem.disableBlend();
         }
+        RenderSystem.enableDepthTest();
     }
 
     private void corner(float x, float y, float z, float u, float v, int color) {
@@ -258,12 +266,18 @@ final class GuiRecorder extends GuiGraphics {
                 return;
             }
             resolvedIn = recorder.recording;
+            boolean depthTest = GlStateManager.DEPTH.mode.enabled;
             // A type without a shader would leave the one before.
             RenderSystem.setShader(() -> null);
             type.setupRenderState();
             ShaderInstance shader = RenderSystem.getShader();
             texture = RenderSystem.getShaderTexture(0);
             type.clearRenderState();
+            if (depthTest) {
+                RenderSystem.enableDepthTest();
+            } else {
+                RenderSystem.disableDepthTest();
+            }
             if (shader == GameRenderer.getRendertypeTextShader()) {
                 kind = QuadBuffer.TEXT;
             } else if (shader == GameRenderer.getRendertypeTextIntensityShader()) {
