@@ -13,7 +13,9 @@ authors = "Bichal"
 description = "A library for mods that draw on the screen: what they draw is kept in video memory and repeated until it changes. Install it if a mod you use needs it. Client-side only."
 side = "CLIENT"
 issues = "https://github.com/bichal/StasisAPI/issues"
-banner = ""
+# Packed into the jar: banner (wide) is for NeoForge's mod list. The README and the sites use the same files.
+icon = "docs/media/logo.png"
+banner = "docs/media/banner.png"
 
 # Releases and descriptions (bichal-build-logic/publishing). README.md is the
 # description on GitHub, Modrinth and CurseForge. Add modrinth_id /
