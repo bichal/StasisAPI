@@ -7,7 +7,7 @@
 </p>
 
 > **Stasis API is a library for mods that draw on the screen.** You install it because a mod you want needs it, like
-> [RetainUI](https://github.com/bichal/RetainUI). On its own it changes nothing you can see: it lets those mods draw
+> **RetainUI**. On its own it changes nothing you can see: it lets those mods draw
 > something once and repeat it from video memory until it changes, in place of drawing it again in every frame.
 
 ## 📦 Requirements
@@ -37,6 +37,8 @@
 <!-- publish:off -->
 
 ## Using it in a mod
+
+[RetainUI](https://github.com/bichal/RetainUI) is built on it.
 
 ```toml
 # mod.stonecutter.properties.toml

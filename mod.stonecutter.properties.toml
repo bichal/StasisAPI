@@ -18,9 +18,10 @@ icon = "docs/media/logo.png"
 banner = "docs/media/banner.png"
 
 # Releases and descriptions (bichal-build-logic/publishing). README.md is the
-# description on GitHub, Modrinth and CurseForge. Add modrinth_id /
-# curseforge_id once the projects exist; until then releases go to GitHub only.
+# description on GitHub, Modrinth and CurseForge.
 [publish]
+modrinth_id = "R8GqGJp6"
+curseforge_id = "1903899"
 # RetainUI resolves net.bichal.mods:stasis-<minecraft> from there.
 maven_pages = true
 client_side = "required"
