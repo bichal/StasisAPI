@@ -1,0 +1,80 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "net.bichal.mods",
+    "module": "stasis-1.21.1",
+    "version": "0.1.0-beta.1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.8.0"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 21,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "stasis-1.21.1-0.1.0-beta.1.jar",
+          "url": "stasis-1.21.1-0.1.0-beta.1.jar",
+          "size": 152312,
+          "sha512": "30d2f55f227ab74a050200e4a0436d51fc98b5f353ee7d5ed32a6520bcc1868204bc8cd711fd15345a3253e4450b1a7c7bf9bb683f7805632df6df02f36021ce",
+          "sha256": "9d68d161dc343658ce0e4851eeb9767ab4f3a0fb16afd7ba83429a7e8ae5e7ad",
+          "sha1": "770e6494ecff556d5fc5af96a464b39ce36faf99",
+          "md5": "fe7104463c2a9d1d1d27cb4fd53a0002"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 21,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "stasis-1.21.1-0.1.0-beta.1.jar",
+          "url": "stasis-1.21.1-0.1.0-beta.1.jar",
+          "size": 152312,
+          "sha512": "30d2f55f227ab74a050200e4a0436d51fc98b5f353ee7d5ed32a6520bcc1868204bc8cd711fd15345a3253e4450b1a7c7bf9bb683f7805632df6df02f36021ce",
+          "sha256": "9d68d161dc343658ce0e4851eeb9767ab4f3a0fb16afd7ba83429a7e8ae5e7ad",
+          "sha1": "770e6494ecff556d5fc5af96a464b39ce36faf99",
+          "md5": "fe7104463c2a9d1d1d27cb4fd53a0002"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "stasis-1.21.1-0.1.0-beta.1-sources.jar",
+          "url": "stasis-1.21.1-0.1.0-beta.1-sources.jar",
+          "size": 43422,
+          "sha512": "b596587ecf8273ddefc5db87cfaf436d07b34b24906a8cee61b3439f71ed3abae5f8b0eda89e193f9ca31aa0350ac719d259aa4f9de2e259534e89fb08146540",
+          "sha256": "5caec34bc9b380dec358df92e9d6d857b1ce1f06c770eb30279acf01a0c7d457",
+          "sha1": "6bc0b69bb98ba3d2c982cb32eca1523f38283c51",
+          "md5": "b9745c1dce1aec9e61dcd63fed129376"
+        }
+      ]
+    }
+  ]
+}
